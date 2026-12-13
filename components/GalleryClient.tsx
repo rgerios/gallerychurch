@@ -31,19 +31,23 @@ interface GalleryClientProps {
   eventSubtitle?: string;
 }
 
+const PAGE_SIZE = 20;
+
 export default function GalleryClient({
   initialFolderId = "",
   eventTitle = "Galeria de Fotos & Vídeos",
   eventSubtitle = "Veja e baixe as fotos e vídeos registrados pela equipe de comunicação.",
 }: GalleryClientProps) {
-  const [rootFolderId] = useState(initialFolderId);
-  const [activeFolderId, setActiveFolderId] = useState(initialFolderId);
   const [events, setEvents] = useState<DriveFolderItem[]>([]);
-  const [hasRootMedia, setHasRootMedia] = useState(false);
-  const [items, setItems] = useState<DriveMediaItem[]>([]);
-  const [photosCount, setPhotosCount] = useState(0);
-  const [videosCount, setVideosCount] = useState(0);
+  const [selectedEventIds, setSelectedEventIds] = useState<Set<string>>(
+    new Set()
+  );
+  const [allItemsByFolder, setAllItemsByFolder] = useState<
+    Record<string, DriveMediaItem[]>
+  >({});
+  const [rootItems, setRootItems] = useState<DriveMediaItem[]>([]);
   const [filter, setFilter] = useState<FilterType>("all");
+  const [currentPage, setCurrentPage] = useState(1);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [selectedIndex, setSelectedIndex] = useState<number | null>(null);
@@ -60,13 +64,12 @@ export default function GalleryClient({
     return data;
   }, []);
 
-  const loadFolder = useCallback(
-    async (folder: string, isRoot = false) => {
+  const loadAll = useCallback(
+    async (folder: string) => {
       const trimmed = folder.trim();
       if (!trimmed) {
-        setItems([]);
-        setPhotosCount(0);
-        setVideosCount(0);
+        setRootItems([]);
+        setAllItemsByFolder({});
         setError(null);
         return;
       }
@@ -77,39 +80,30 @@ export default function GalleryClient({
       setSelectedIndex(null);
 
       try {
-        const data = await fetchFolder(trimmed);
+        const rootData = await fetchFolder(trimmed);
+        const subFolders = rootData.folders ?? [];
+        setEvents(subFolders);
+        setRootItems(rootData.items);
 
-        if (isRoot) {
-          const subFolders = data.folders ?? [];
-          setEvents(subFolders);
-          setHasRootMedia(data.items.length > 0);
-
-          // Se a pasta raiz só tem subpastas de eventos (sem fotos soltas),
-          // já carrega o primeiro evento automaticamente.
-          if (subFolders.length > 0 && data.items.length === 0) {
-            const firstEvent = subFolders[0];
-            setActiveFolderId(firstEvent.id);
-            const eventData = await fetchFolder(firstEvent.id);
-            setItems(eventData.items);
-            setPhotosCount(eventData.photosCount);
-            setVideosCount(eventData.videosCount);
-            return;
-          }
+        if (subFolders.length > 0) {
+          const results = await Promise.all(
+            subFolders.map(async (f) => {
+              const res = await fetchFolder(f.id);
+              return [f.id, res.items] as const;
+            })
+          );
+          setAllItemsByFolder(Object.fromEntries(results));
+        } else {
+          setAllItemsByFolder({});
         }
-
-        setActiveFolderId(data.folderId);
-        setItems(data.items);
-        setPhotosCount(data.photosCount);
-        setVideosCount(data.videosCount);
       } catch (err) {
         setError(
           err instanceof Error
             ? err.message
             : "Erro de conexão ao buscar as mídias."
         );
-        setItems([]);
-        setPhotosCount(0);
-        setVideosCount(0);
+        setRootItems([]);
+        setAllItemsByFolder({});
       } finally {
         setLoading(false);
       }
@@ -119,14 +113,80 @@ export default function GalleryClient({
 
   useEffect(() => {
     if (initialFolderId) {
-      loadFolder(initialFolderId, true);
+      loadAll(initialFolderId);
     }
-  }, [initialFolderId, loadFolder]);
+  }, [initialFolderId, loadAll]);
+
+  // Itens combinados conforme os eventos selecionados (ou todos se nenhum estiver selecionado)
+  const items = useMemo(() => {
+    let combined: DriveMediaItem[] = [];
+
+    if (selectedEventIds.size === 0) {
+      combined = [
+        ...rootItems,
+        ...events.flatMap((ev) => allItemsByFolder[ev.id] ?? []),
+      ];
+    } else {
+      combined = events
+        .filter((ev) => selectedEventIds.has(ev.id))
+        .flatMap((ev) => allItemsByFolder[ev.id] ?? []);
+    }
+
+    return combined.sort((a, b) => {
+      const dateA = a.createdTime ? new Date(a.createdTime).getTime() : 0;
+      const dateB = b.createdTime ? new Date(b.createdTime).getTime() : 0;
+      return dateB - dateA;
+    });
+  }, [selectedEventIds, rootItems, events, allItemsByFolder]);
+
+  const photosCount = useMemo(
+    () => items.filter((item) => item.kind === "image").length,
+    [items]
+  );
+  const videosCount = useMemo(
+    () => items.filter((item) => item.kind === "video").length,
+    [items]
+  );
 
   const filteredItems = useMemo(() => {
     if (filter === "all") return items;
     return items.filter((item) => item.kind === filter);
   }, [items, filter]);
+
+  const totalPages = Math.max(1, Math.ceil(filteredItems.length / PAGE_SIZE));
+  const safePage = Math.min(currentPage, totalPages);
+
+  const paginatedItems = useMemo(() => {
+    const start = (safePage - 1) * PAGE_SIZE;
+    return filteredItems.slice(start, start + PAGE_SIZE);
+  }, [filteredItems, safePage]);
+
+  const toggleEvent = (eventId: string) => {
+    setSelectedEventIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(eventId)) {
+        next.delete(eventId);
+      } else {
+        next.add(eventId);
+      }
+      return next;
+    });
+    setCurrentPage(1);
+    setSelectedIndex(null);
+  };
+
+  const clearEvents = () => {
+    setSelectedEventIds(new Set());
+    setCurrentPage(1);
+    setSelectedIndex(null);
+  };
+
+  const goToPage = (page: number) => {
+    const clamped = Math.max(1, Math.min(page, totalPages));
+    setCurrentPage(clamped);
+    setSelectedIndex(null);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
 
   const selectedItem =
     selectedIndex !== null ? filteredItems[selectedIndex] ?? null : null;
@@ -248,6 +308,7 @@ export default function GalleryClient({
                   type="button"
                   onClick={() => {
                     setFilter(tab.id);
+                    setCurrentPage(1);
                     setSelectedIndex(null);
                   }}
                   className={`px-4 py-2 rounded-lg text-sm font-medium transition ${
@@ -265,39 +326,44 @@ export default function GalleryClient({
           {/* Lista de Eventos (Subpastas) */}
           {events.length > 0 && (
             <div className="mt-6 pt-5 border-t border-slate-100">
-              <p className="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-3">
-                Eventos disponíveis
-              </p>
+              <div className="flex items-center justify-between mb-3">
+                <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+                  Eventos disponíveis{" "}
+                  <span className="font-normal normal-case text-slate-400">
+                    (clique para filtrar ou desmarque para ver todos)
+                  </span>
+                </p>
+              </div>
               <div className="flex flex-wrap gap-2">
-                {hasRootMedia && (
-                  <button
-                    type="button"
-                    onClick={() => loadFolder(rootFolderId)}
-                    className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-sm font-medium border transition ${
-                      activeFolderId === rootFolderId
-                        ? "bg-[#006837] text-white border-[#006837] shadow-sm"
-                        : "bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100"
-                    }`}
-                  >
-                    <FolderOpen className="w-4 h-4" />
-                    Geral
-                  </button>
-                )}
-                {events.map((ev) => (
-                  <button
-                    key={ev.id}
-                    type="button"
-                    onClick={() => loadFolder(ev.id)}
-                    className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-sm font-medium border transition ${
-                      activeFolderId === ev.id
-                        ? "bg-[#006837] text-white border-[#006837] shadow-sm"
-                        : "bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100"
-                    }`}
-                  >
-                    <FolderOpen className="w-4 h-4" />
-                    {ev.name}
-                  </button>
-                ))}
+                <button
+                  type="button"
+                  onClick={clearEvents}
+                  className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-sm font-medium border transition ${
+                    selectedEventIds.size === 0
+                      ? "bg-[#006837] text-white border-[#006837] shadow-sm"
+                      : "bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100"
+                  }`}
+                >
+                  Todos os eventos
+                </button>
+                {events.map((ev) => {
+                  const isActive = selectedEventIds.has(ev.id);
+                  return (
+                    <button
+                      key={ev.id}
+                      type="button"
+                      onClick={() => toggleEvent(ev.id)}
+                      className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-sm font-medium border transition ${
+                        isActive
+                          ? "bg-[#006837] text-white border-[#006837] shadow-sm"
+                          : "bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100"
+                      }`}
+                    >
+                      <FolderOpen className="w-4 h-4" />
+                      {ev.name}
+                    </button>
+                  );
+                })}
               </div>
             </div>
           )}
@@ -312,7 +378,7 @@ export default function GalleryClient({
           </div>
         )}
 
-        {!activeFolderId && !loading && !error && (
+        {!initialFolderId && !loading && !error && (
           <div className="flex flex-col items-center justify-center rounded-3xl border border-dashed border-slate-300 bg-white px-6 py-20 text-center shadow-sm">
             <FolderOpen className="h-12 w-12 text-slate-400" />
             <h2 className="mt-4 text-lg font-semibold text-slate-800">
@@ -345,29 +411,31 @@ export default function GalleryClient({
           </div>
         )}
 
-        {!loading && activeFolderId && filteredItems.length === 0 && !error && (
+        {!loading && initialFolderId && filteredItems.length === 0 && !error && (
           <div className="rounded-2xl border border-slate-200 bg-white p-12 text-center text-sm text-slate-500 shadow-sm">
             Nenhuma mídia encontrada para este filtro.
           </div>
         )}
 
-        {!loading && filteredItems.length > 0 && (
-          <div className="columns-1 sm:columns-2 lg:columns-3 gap-6 space-y-6">
-            {filteredItems.map((item, index) => {
-              const isSelected = selectedIds.has(item.id);
+        {!loading && paginatedItems.length > 0 && (
+          <>
+            <div className="columns-1 sm:columns-2 lg:columns-3 gap-6 space-y-6">
+              {paginatedItems.map((item, pageIdx) => {
+                const globalIndex = (safePage - 1) * PAGE_SIZE + pageIdx;
+                const isSelected = selectedIds.has(item.id);
 
-              return (
-                <div
-                  key={item.id}
-                  onClick={() => setSelectedIndex(index)}
-                  role="button"
-                  tabIndex={0}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter" || e.key === " ") {
-                      e.preventDefault();
-                      setSelectedIndex(index);
-                    }
-                  }}
+                return (
+                  <div
+                    key={item.id}
+                    onClick={() => setSelectedIndex(globalIndex)}
+                    role="button"
+                    tabIndex={0}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" || e.key === " ") {
+                        e.preventDefault();
+                        setSelectedIndex(globalIndex);
+                      }
+                    }}
                   className={`group break-inside-avoid bg-white/95 backdrop-blur-sm rounded-2xl overflow-hidden border shadow-md hover:shadow-xl hover:-translate-y-1 transition-all duration-300 cursor-pointer flex flex-col focus:outline-none focus:ring-2 focus:ring-[#006837] ${
                     isSelected
                       ? "border-[#006837] ring-2 ring-[#006837]/30"
@@ -425,7 +493,45 @@ export default function GalleryClient({
                 </div>
               );
             })}
-          </div>
+            </div>
+
+            {/* Paginação */}
+            {totalPages > 1 && (
+              <div className="mt-10 flex flex-col sm:flex-row items-center justify-between gap-4 rounded-2xl bg-white/90 backdrop-blur-sm border border-slate-200 px-5 py-3.5 shadow-sm">
+                <p className="text-sm text-slate-600">
+                  Mostrando{" "}
+                  <span className="font-semibold text-slate-900">
+                    {paginatedItems.length}/{filteredItems.length}
+                  </span>{" "}
+                  •{" "}
+                  <span className="font-semibold text-[#006837]">
+                    Pág {safePage} de {totalPages}
+                  </span>
+                </p>
+
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => goToPage(safePage - 1)}
+                    disabled={safePage === 1}
+                    className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
+                  >
+                    <ChevronLeft className="h-4 w-4" />
+                    Anterior
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => goToPage(safePage + 1)}
+                    disabled={safePage === totalPages}
+                    className="inline-flex items-center gap-1 rounded-xl bg-[#006837] px-3.5 py-2 text-sm font-medium text-white transition hover:bg-[#004d29] disabled:cursor-not-allowed disabled:opacity-40"
+                  >
+                    Próxima
+                    <ChevronRight className="h-4 w-4" />
+                  </button>
+                </div>
+              </div>
+            )}
+          </>
         )}
       </main>
 
