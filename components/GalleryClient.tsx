@@ -34,7 +34,7 @@ interface GalleryClientProps {
 export default function GalleryClient({
   initialFolderId = "",
   eventTitle = "Galeria de Fotos & Vídeos",
-  eventSubtitle = "Veja e baixe as fotos e vídeos registrados pela equipe de comunicação. Tudo em um só lugar, sem precisar acessar pastas do Google Drive.",
+  eventSubtitle = "Veja e baixe as fotos e vídeos registrados pela equipe de comunicação.",
 }: GalleryClientProps) {
   const [rootFolderId] = useState(initialFolderId);
   const [activeFolderId, setActiveFolderId] = useState(initialFolderId);
@@ -188,9 +188,19 @@ export default function GalleryClient({
   };
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#f8fafc] text-[#1e293b] antialiased">
+    <div className="min-h-screen flex flex-col bg-[#f8fafc] text-[#1e293b] antialiased relative">
+      {/* Plano de fundo suave com a foto da igreja (30% de visibilidade) */}
+      <div className="pointer-events-none fixed inset-0 z-0 overflow-hidden">
+        <img
+          src="/bg-igreja.jpg"
+          alt=""
+          className="h-full w-full object-cover opacity-30"
+        />
+        <div className="absolute inset-0 bg-gradient-to-b from-white/75 via-[#f8fafc]/70 to-[#f8fafc]/90" />
+      </div>
+
       {/* Navbar Institucional */}
-      <nav className="bg-white border-b border-slate-200 shadow-sm sticky top-0 z-30">
+      <nav className="bg-white/90 backdrop-blur-md border-b border-slate-200/80 shadow-sm sticky top-0 z-30">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-20 flex items-center justify-between">
           <div className="flex items-center gap-4">
             <img
@@ -212,7 +222,7 @@ export default function GalleryClient({
       </nav>
 
       {/* Cabeçalho do Álbum */}
-      <header className="bg-white border-b border-slate-200">
+      <header className="relative z-10 bg-white/80 backdrop-blur-md border-b border-slate-200/80">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-10">
           <div className="flex flex-col md:flex-row md:items-end justify-between gap-6">
             <div>
@@ -298,7 +308,7 @@ export default function GalleryClient({
       </header>
 
       {/* Grade da Galeria (Masonry respeitando proporção original) */}
-      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-10 pb-24">
+      <main className="relative z-10 flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-10 pb-24">
         {error && (
           <div className="mb-6 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
             {error}
@@ -361,10 +371,10 @@ export default function GalleryClient({
                       setSelectedIndex(index);
                     }
                   }}
-                  className={`group break-inside-avoid bg-white rounded-2xl overflow-hidden border shadow-sm hover:shadow-md transition cursor-pointer flex flex-col focus:outline-none focus:ring-2 focus:ring-[#006837] ${
+                  className={`group break-inside-avoid bg-white/95 backdrop-blur-sm rounded-2xl overflow-hidden border shadow-md hover:shadow-xl hover:-translate-y-1 transition-all duration-300 cursor-pointer flex flex-col focus:outline-none focus:ring-2 focus:ring-[#006837] ${
                     isSelected
                       ? "border-[#006837] ring-2 ring-[#006837]/30"
-                      : "border-slate-200"
+                      : "border-slate-200/90"
                   }`}
                 >
                   <div className="relative bg-slate-100 overflow-hidden">
@@ -448,7 +458,7 @@ export default function GalleryClient({
       )}
 
       {/* Rodapé Institucional */}
-      <footer className="bg-white border-t border-slate-200 py-6 text-center text-xs text-slate-500">
+      <footer className="relative z-10 bg-white/90 backdrop-blur-md border-t border-slate-200/80 py-6 text-center text-xs text-slate-500">
         Igreja Presbiteriana da Madalena • Galeria Pública via Google Drive
       </footer>
 
