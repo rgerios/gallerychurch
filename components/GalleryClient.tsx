@@ -7,9 +7,7 @@ import {
   Download,
   ExternalLink,
   FolderOpen,
-  Loader2,
   Play,
-  Sparkles,
   X,
 } from "lucide-react";
 import type { DriveMediaItem } from "@/app/api/gallery/route";
@@ -36,7 +34,6 @@ export default function GalleryClient({
   eventTitle = "Culto Especial & Confraternização",
   eventSubtitle = "Veja e baixe as fotos e vídeos registrados pela equipe de comunicação. Tudo em um só lugar, sem precisar acessar pastas do Google Drive.",
 }: GalleryClientProps) {
-  const [folderInput, setFolderInput] = useState(initialFolderId);
   const [activeFolder, setActiveFolder] = useState(initialFolderId);
   const [items, setItems] = useState<DriveMediaItem[]>([]);
   const [photosCount, setPhotosCount] = useState(0);
@@ -125,12 +122,6 @@ export default function GalleryClient({
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [selectedIndex, handleNext, handlePrev]);
 
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    setSelectedIndex(null);
-    loadGallery(folderInput);
-  };
-
   return (
     <div className="min-h-screen flex flex-col bg-[#f8fafc] text-[#1e293b] antialiased">
       {/* Navbar Institucional */}
@@ -198,35 +189,6 @@ export default function GalleryClient({
               ))}
             </div>
           </div>
-
-          {/* Barra para carregar pasta do Google Drive */}
-          <form
-            onSubmit={handleSubmit}
-            className="mt-6 flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 max-w-2xl"
-          >
-            <div className="relative flex-1">
-              <FolderOpen className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-              <input
-                type="text"
-                value={folderInput}
-                onChange={(e) => setFolderInput(e.target.value)}
-                placeholder="Cole o link da pasta do Google Drive ou o Folder ID..."
-                className="w-full rounded-xl border border-slate-200 bg-slate-50 py-2.5 pl-10 pr-3 text-sm text-slate-800 placeholder:text-slate-400 focus:border-[#006837] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#006837]/15"
-              />
-            </div>
-            <button
-              type="submit"
-              disabled={loading || !folderInput.trim()}
-              className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#006837] px-5 py-2.5 text-sm font-medium text-white transition hover:bg-[#004d29] shadow-sm disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              {loading ? (
-                <Loader2 className="h-4 w-4 animate-spin" />
-              ) : (
-                <Sparkles className="h-4 w-4" />
-              )}
-              Carregar Álbum
-            </button>
-          </form>
         </div>
       </header>
 
