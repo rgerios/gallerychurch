@@ -226,9 +226,6 @@ export default function GalleryClient({
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-10">
           <div className="flex flex-col md:flex-row md:items-end justify-between gap-6">
             <div>
-              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200 mb-3">
-                📸 Álbum Conectado ao Google Drive
-              </span>
               <h1 className="text-2xl sm:text-4xl font-bold tracking-tight text-slate-900">
                 {eventTitle}
               </h1>
@@ -459,7 +456,7 @@ export default function GalleryClient({
 
       {/* Rodapé Institucional */}
       <footer className="relative z-10 bg-white/90 backdrop-blur-md border-t border-slate-200/80 py-6 text-center text-xs text-slate-500">
-        Igreja Presbiteriana da Madalena • Galeria Pública via Google Drive
+        Igreja Presbiteriana da Madalena
       </footer>
 
       {/* Lightbox Modal */}
