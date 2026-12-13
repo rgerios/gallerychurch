@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
+  Check,
   ChevronLeft,
   ChevronRight,
   Download,
@@ -10,7 +11,7 @@ import {
   Play,
   X,
 } from "lucide-react";
-import type { DriveMediaItem } from "@/app/api/gallery/route";
+import type { DriveFolderItem, DriveMediaItem } from "@/app/api/gallery/route";
 
 type FilterType = "all" | "image" | "video";
 
@@ -19,6 +20,7 @@ interface GalleryResponse {
   total: number;
   photosCount: number;
   videosCount: number;
+  folders?: DriveFolderItem[];
   items: DriveMediaItem[];
   error?: string;
 }
@@ -31,10 +33,13 @@ interface GalleryClientProps {
 
 export default function GalleryClient({
   initialFolderId = "",
-  eventTitle = "Culto Especial & Confraternização",
+  eventTitle = "Galeria de Fotos & Vídeos",
   eventSubtitle = "Veja e baixe as fotos e vídeos registrados pela equipe de comunicação. Tudo em um só lugar, sem precisar acessar pastas do Google Drive.",
 }: GalleryClientProps) {
-  const [activeFolder, setActiveFolder] = useState(initialFolderId);
+  const [rootFolderId] = useState(initialFolderId);
+  const [activeFolderId, setActiveFolderId] = useState(initialFolderId);
+  const [events, setEvents] = useState<DriveFolderItem[]>([]);
+  const [hasRootMedia, setHasRootMedia] = useState(false);
   const [items, setItems] = useState<DriveMediaItem[]>([]);
   const [photosCount, setPhotosCount] = useState(0);
   const [videosCount, setVideosCount] = useState(0);
@@ -42,50 +47,81 @@ export default function GalleryClient({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [selectedIndex, setSelectedIndex] = useState<number | null>(null);
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
 
-  const loadGallery = useCallback(async (folder: string) => {
-    const trimmed = folder.trim();
-    if (!trimmed) {
-      setItems([]);
-      setPhotosCount(0);
-      setVideosCount(0);
-      setError(null);
-      return;
+  const fetchFolder = useCallback(async (folder: string) => {
+    const res = await fetch(
+      `/api/gallery?folderId=${encodeURIComponent(folder.trim())}`
+    );
+    const data = (await res.json()) as GalleryResponse;
+    if (!res.ok || data.error) {
+      throw new Error(data.error || "Não foi possível carregar a galeria.");
     }
+    return data;
+  }, []);
 
-    setLoading(true);
-    setError(null);
-
-    try {
-      const res = await fetch(
-        `/api/gallery?folderId=${encodeURIComponent(trimmed)}`
-      );
-      const data = (await res.json()) as GalleryResponse;
-
-      if (!res.ok || data.error) {
-        setError(data.error || "Não foi possível carregar a galeria.");
+  const loadFolder = useCallback(
+    async (folder: string, isRoot = false) => {
+      const trimmed = folder.trim();
+      if (!trimmed) {
         setItems([]);
         setPhotosCount(0);
         setVideosCount(0);
+        setError(null);
         return;
       }
 
-      setItems(data.items);
-      setPhotosCount(data.photosCount);
-      setVideosCount(data.videosCount);
-      setActiveFolder(data.folderId);
-    } catch {
-      setError("Erro de conexão ao buscar as mídias.");
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+      setLoading(true);
+      setError(null);
+      setSelectedIds(new Set());
+      setSelectedIndex(null);
+
+      try {
+        const data = await fetchFolder(trimmed);
+
+        if (isRoot) {
+          const subFolders = data.folders ?? [];
+          setEvents(subFolders);
+          setHasRootMedia(data.items.length > 0);
+
+          // Se a pasta raiz só tem subpastas de eventos (sem fotos soltas),
+          // já carrega o primeiro evento automaticamente.
+          if (subFolders.length > 0 && data.items.length === 0) {
+            const firstEvent = subFolders[0];
+            setActiveFolderId(firstEvent.id);
+            const eventData = await fetchFolder(firstEvent.id);
+            setItems(eventData.items);
+            setPhotosCount(eventData.photosCount);
+            setVideosCount(eventData.videosCount);
+            return;
+          }
+        }
+
+        setActiveFolderId(data.folderId);
+        setItems(data.items);
+        setPhotosCount(data.photosCount);
+        setVideosCount(data.videosCount);
+      } catch (err) {
+        setError(
+          err instanceof Error
+            ? err.message
+            : "Erro de conexão ao buscar as mídias."
+        );
+        setItems([]);
+        setPhotosCount(0);
+        setVideosCount(0);
+      } finally {
+        setLoading(false);
+      }
+    },
+    [fetchFolder]
+  );
 
   useEffect(() => {
     if (initialFolderId) {
-      loadGallery(initialFolderId);
+      loadFolder(initialFolderId, true);
     }
-  }, [initialFolderId, loadGallery]);
+  }, [initialFolderId, loadFolder]);
 
   const filteredItems = useMemo(() => {
     if (filter === "all") return items;
@@ -121,6 +157,35 @@ export default function GalleryClient({
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [selectedIndex, handleNext, handlePrev]);
+
+  const toggleSelect = (id: string, e: React.MouseEvent) => {
+    e.stopPropagation();
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) {
+        next.delete(id);
+      } else {
+        next.add(id);
+      }
+      return next;
+    });
+  };
+
+  const handleDownloadSelected = () => {
+    const toDownload = items.filter((item) => selectedIds.has(item.id));
+    toDownload.forEach((item, idx) => {
+      setTimeout(() => {
+        const link = document.createElement("a");
+        link.href = item.downloadUrl;
+        link.download = item.name;
+        link.target = "_blank";
+        link.rel = "noopener noreferrer";
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+      }, idx * 350);
+    });
+  };
 
   return (
     <div className="min-h-screen flex flex-col bg-[#f8fafc] text-[#1e293b] antialiased">
@@ -189,26 +254,69 @@ export default function GalleryClient({
               ))}
             </div>
           </div>
+
+          {/* Lista de Eventos (Subpastas) */}
+          {events.length > 0 && (
+            <div className="mt-6 pt-5 border-t border-slate-100">
+              <p className="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-3">
+                Eventos disponíveis
+              </p>
+              <div className="flex flex-wrap gap-2">
+                {hasRootMedia && (
+                  <button
+                    type="button"
+                    onClick={() => loadFolder(rootFolderId)}
+                    className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-sm font-medium border transition ${
+                      activeFolderId === rootFolderId
+                        ? "bg-[#006837] text-white border-[#006837] shadow-sm"
+                        : "bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100"
+                    }`}
+                  >
+                    <FolderOpen className="w-4 h-4" />
+                    Geral
+                  </button>
+                )}
+                {events.map((ev) => (
+                  <button
+                    key={ev.id}
+                    type="button"
+                    onClick={() => loadFolder(ev.id)}
+                    className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-sm font-medium border transition ${
+                      activeFolderId === ev.id
+                        ? "bg-[#006837] text-white border-[#006837] shadow-sm"
+                        : "bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100"
+                    }`}
+                  >
+                    <FolderOpen className="w-4 h-4" />
+                    {ev.name}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
         </div>
       </header>
 
-      {/* Grade da Galeria */}
-      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-10">
+      {/* Grade da Galeria (Masonry respeitando proporção original) */}
+      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-10 pb-24">
         {error && (
           <div className="mb-6 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
             {error}
           </div>
         )}
 
-        {!activeFolder && !loading && !error && (
+        {!activeFolderId && !loading && !error && (
           <div className="flex flex-col items-center justify-center rounded-3xl border border-dashed border-slate-300 bg-white px-6 py-20 text-center shadow-sm">
             <FolderOpen className="h-12 w-12 text-slate-400" />
             <h2 className="mt-4 text-lg font-semibold text-slate-800">
-              Nenhuma pasta carregada
+              Álbum ainda não configurado
             </h2>
             <p className="mt-1 max-w-md text-sm text-slate-500">
-              Cole acima o link público de uma pasta do Google Drive (ou apenas o
-              ID da pasta) para exibir as fotos e vídeos aqui.
+              Configure a variável de ambiente{" "}
+              <code className="rounded bg-slate-100 px-1.5 py-0.5 text-xs">
+                GOOGLE_DRIVE_FOLDER_ID
+              </code>{" "}
+              para exibir as fotos e vídeos automaticamente.
             </p>
           </div>
         )}
@@ -220,7 +328,7 @@ export default function GalleryClient({
                 key={idx}
                 className="bg-white rounded-2xl overflow-hidden border border-slate-200 shadow-sm"
               >
-                <div className="aspect-[16/10] animate-pulse bg-slate-200" />
+                <div className="aspect-[4/3] animate-pulse bg-slate-200" />
                 <div className="p-4 space-y-2">
                   <div className="h-4 w-2/3 animate-pulse rounded bg-slate-200" />
                   <div className="h-3 w-1/3 animate-pulse rounded bg-slate-100" />
@@ -230,65 +338,114 @@ export default function GalleryClient({
           </div>
         )}
 
-        {!loading && activeFolder && filteredItems.length === 0 && !error && (
+        {!loading && activeFolderId && filteredItems.length === 0 && !error && (
           <div className="rounded-2xl border border-slate-200 bg-white p-12 text-center text-sm text-slate-500 shadow-sm">
             Nenhuma mídia encontrada para este filtro.
           </div>
         )}
 
         {!loading && filteredItems.length > 0 && (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-            {filteredItems.map((item, index) => (
-              <div
-                key={item.id}
-                onClick={() => setSelectedIndex(index)}
-                role="button"
-                tabIndex={0}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" || e.key === " ") {
-                    e.preventDefault();
-                    setSelectedIndex(index);
-                  }
-                }}
-                className="group bg-white rounded-2xl overflow-hidden border border-slate-200 shadow-sm hover:shadow-md transition cursor-pointer flex flex-col focus:outline-none focus:ring-2 focus:ring-[#006837]"
-              >
-                <div className="relative aspect-[16/10] bg-slate-100 overflow-hidden">
-                  <img
-                    src={item.thumbnailUrl}
-                    alt={item.name}
-                    loading="lazy"
-                    className="w-full h-full object-cover transition duration-500 group-hover:scale-105"
-                  />
+          <div className="columns-1 sm:columns-2 lg:columns-3 gap-6 space-y-6">
+            {filteredItems.map((item, index) => {
+              const isSelected = selectedIds.has(item.id);
 
-                  {item.kind === "video" && (
-                    <div className="absolute inset-0 flex items-center justify-center bg-slate-900/30 group-hover:bg-slate-900/40 transition">
-                      <div className="w-12 h-12 rounded-full bg-white text-emerald-800 flex items-center justify-center shadow-lg transition group-hover:scale-110">
-                        <Play className="w-5 h-5 fill-current ml-0.5" />
+              return (
+                <div
+                  key={item.id}
+                  onClick={() => setSelectedIndex(index)}
+                  role="button"
+                  tabIndex={0}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" || e.key === " ") {
+                      e.preventDefault();
+                      setSelectedIndex(index);
+                    }
+                  }}
+                  className={`group break-inside-avoid bg-white rounded-2xl overflow-hidden border shadow-sm hover:shadow-md transition cursor-pointer flex flex-col focus:outline-none focus:ring-2 focus:ring-[#006837] ${
+                    isSelected
+                      ? "border-[#006837] ring-2 ring-[#006837]/30"
+                      : "border-slate-200"
+                  }`}
+                >
+                  <div className="relative bg-slate-100 overflow-hidden">
+                    <img
+                      src={item.thumbnailUrl}
+                      alt={item.name}
+                      loading="lazy"
+                      className="w-full h-auto block transition duration-500 group-hover:scale-[1.02]"
+                    />
+
+                    {/* Checkbox de seleção */}
+                    <button
+                      type="button"
+                      onClick={(e) => toggleSelect(item.id, e)}
+                      aria-label={
+                        isSelected ? "Desmarcar arquivo" : "Selecionar arquivo"
+                      }
+                      className={`absolute top-3 left-3 z-10 flex h-7 w-7 items-center justify-center rounded-lg border transition shadow-sm ${
+                        isSelected
+                          ? "bg-[#006837] border-[#006837] text-white opacity-100"
+                          : "bg-white/90 border-slate-300 text-transparent hover:border-[#006837] opacity-90 sm:opacity-0 sm:group-hover:opacity-100"
+                      }`}
+                    >
+                      <Check className="h-4 w-4 stroke-[2.5]" />
+                    </button>
+
+                    {item.kind === "video" && (
+                      <div className="absolute inset-0 flex items-center justify-center bg-slate-900/25 group-hover:bg-slate-900/35 transition">
+                        <div className="w-12 h-12 rounded-full bg-white text-emerald-800 flex items-center justify-center shadow-lg transition group-hover:scale-110">
+                          <Play className="w-5 h-5 fill-current ml-0.5" />
+                        </div>
                       </div>
-                    </div>
-                  )}
-                </div>
-
-                <div className="p-4 flex items-center justify-between gap-2">
-                  <div className="min-w-0">
-                    <p className="text-slate-900 text-sm font-semibold truncate">
-                      {item.name}
-                    </p>
-                    <p className="text-slate-500 text-xs mt-0.5">
-                      {item.kind === "video"
-                        ? "Vídeo • Google Drive"
-                        : "Foto • Alta Resolução"}
-                    </p>
+                    )}
                   </div>
-                  <span className="text-xs font-medium text-[#006837] shrink-0">
-                    Ver →
-                  </span>
+
+                  <div className="p-4 flex items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="text-slate-900 text-sm font-semibold truncate">
+                        {item.name}
+                      </p>
+                      <p className="text-slate-500 text-xs mt-0.5">
+                        {item.kind === "video"
+                          ? "Vídeo • Google Drive"
+                          : "Foto • Tamanho Original"}
+                      </p>
+                    </div>
+                    <span className="text-xs font-medium text-[#006837] shrink-0">
+                      Ver →
+                    </span>
+                  </div>
                 </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         )}
       </main>
+
+      {/* Barra flutuante de Download em lote */}
+      {selectedIds.size > 0 && (
+        <div className="fixed bottom-5 left-1/2 -translate-x-1/2 z-40 flex items-center gap-3 rounded-2xl bg-slate-900 text-white px-5 py-3 shadow-2xl border border-slate-700">
+          <span className="text-sm font-medium">
+            {selectedIds.size}{" "}
+            {selectedIds.size === 1 ? "selecionada" : "selecionadas"}
+          </span>
+          <button
+            type="button"
+            onClick={() => setSelectedIds(new Set())}
+            className="text-xs text-slate-300 hover:text-white underline underline-offset-2"
+          >
+            Limpar
+          </button>
+          <button
+            type="button"
+            onClick={handleDownloadSelected}
+            className="inline-flex items-center gap-2 rounded-xl bg-[#006837] hover:bg-[#004d29] px-4 py-2 text-sm font-medium text-white transition shadow"
+          >
+            <Download className="h-4 w-4" />
+            Baixar
+          </button>
+        </div>
+      )}
 
       {/* Rodapé Institucional */}
       <footer className="bg-white border-t border-slate-200 py-6 text-center text-xs text-slate-500">

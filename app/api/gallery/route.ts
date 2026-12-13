@@ -1,5 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 
+export interface DriveFolderItem {
+  id: string;
+  name: string;
+  createdTime?: string;
+}
+
 export interface DriveMediaItem {
   id: string;
   name: string;
@@ -54,9 +60,9 @@ function extractFolderId(input: string): string | null {
 
 function upgradeThumbnail(thumbnailLink: string | undefined, fileId: string): string {
   if (thumbnailLink) {
-    return thumbnailLink.replace(/=s\d+$/, "=s800");
+    return thumbnailLink.replace(/=s\d+$/, "=s1200");
   }
-  return `https://lh3.googleusercontent.com/d/${fileId}=s800`;
+  return `https://lh3.googleusercontent.com/d/${fileId}=s1200`;
 }
 
 export async function GET(request: NextRequest) {
@@ -129,6 +135,14 @@ export async function GET(request: NextRequest) {
       pageToken = data.nextPageToken;
     } while (pageToken);
 
+    const folders: DriveFolderItem[] = allFiles
+      .filter((file) => file.mimeType === "application/vnd.google-apps.folder")
+      .map((file) => ({
+        id: file.id,
+        name: file.name,
+        createdTime: file.createdTime,
+      }));
+
     const items: DriveMediaItem[] = allFiles
       .filter(
         (file) =>
@@ -163,6 +177,7 @@ export async function GET(request: NextRequest) {
       total: items.length,
       photosCount,
       videosCount,
+      folders,
       items,
     });
   } catch (error) {
