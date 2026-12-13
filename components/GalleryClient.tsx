@@ -194,9 +194,9 @@ export default function GalleryClient({
         <img
           src="/bg-igreja.jpg"
           alt=""
-          className="h-full w-full object-cover opacity-30"
+          className="h-full w-full object-cover opacity-40"
         />
-        <div className="absolute inset-0 bg-gradient-to-b from-white/75 via-[#f8fafc]/70 to-[#f8fafc]/90" />
+        <div className="absolute inset-0 bg-gradient-to-b from-white/60 via-[#f8fafc]/55 to-[#f8fafc]/75" />
       </div>
 
       {/* Navbar Institucional */}
