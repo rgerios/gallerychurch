@@ -111,7 +111,7 @@ export async function GET(request: NextRequest) {
       const response = await fetch(
         `https://www.googleapis.com/drive/v3/files?${params.toString()}`,
         {
-          next: { revalidate: 300 },
+          next: { revalidate: 60 },
         }
       );
 
