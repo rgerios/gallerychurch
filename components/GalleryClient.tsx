@@ -282,7 +282,7 @@ export default function GalleryClient({
       </nav>
 
       {/* Cabeçalho do Álbum */}
-      <header className="relative z-10 bg-white/80 backdrop-blur-md border-b border-slate-200/80">
+      <header className="relative z-10 bg-[#006837]/30 backdrop-blur-md border-b border-[#006837]/20">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-10">
           <div className="flex flex-col md:flex-row md:items-end justify-between gap-6">
             <div>
@@ -436,10 +436,10 @@ export default function GalleryClient({
                         setSelectedIndex(globalIndex);
                       }
                     }}
-                  className={`group break-inside-avoid bg-white/95 backdrop-blur-sm rounded-2xl overflow-hidden border shadow-md hover:shadow-xl hover:-translate-y-1 transition-all duration-300 cursor-pointer flex flex-col focus:outline-none focus:ring-2 focus:ring-[#006837] ${
+                  className={`group break-inside-avoid bg-white/95 backdrop-blur-sm rounded-2xl overflow-hidden border shadow-md hover:shadow-2xl hover:-translate-y-1.5 transition-all duration-300 ease-out cursor-pointer flex flex-col focus:outline-none focus:ring-2 focus:ring-[#006837] ${
                     isSelected
-                      ? "border-[#006837] ring-2 ring-[#006837]/30"
-                      : "border-slate-200/90"
+                      ? "border-[#006837] ring-4 ring-[#006837] shadow-xl scale-[0.99]"
+                      : "border-slate-200/90 hover:border-[#006837]/40"
                   }`}
                 >
                   <div className="relative bg-slate-100 overflow-hidden">
@@ -447,7 +447,7 @@ export default function GalleryClient({
                       src={item.thumbnailUrl}
                       alt={item.name}
                       loading="lazy"
-                      className="w-full h-auto block transition duration-500 group-hover:scale-[1.02]"
+                      className="w-full h-auto block transition-all duration-500 ease-out group-hover:scale-105 group-hover:brightness-[1.03]"
                     />
 
                     {/* Checkbox de seleção */}
@@ -475,7 +475,11 @@ export default function GalleryClient({
                     )}
                   </div>
 
-                  <div className="p-4 flex items-center justify-between gap-2">
+                  <div
+                    className={`p-4 flex items-center justify-between gap-2 transition-colors duration-200 ${
+                      isSelected ? "bg-emerald-50/80" : ""
+                    }`}
+                  >
                     <div className="min-w-0">
                       <p className="text-slate-900 text-sm font-semibold truncate">
                         {item.name}
@@ -486,7 +490,7 @@ export default function GalleryClient({
                           : "Foto • Tamanho Original"}
                       </p>
                     </div>
-                    <span className="text-xs font-medium text-[#006837] shrink-0">
+                    <span className="text-xs font-medium text-[#006837] shrink-0 transition-transform duration-200 group-hover:translate-x-1">
                       Ver →
                     </span>
                   </div>
