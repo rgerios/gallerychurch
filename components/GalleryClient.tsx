@@ -286,10 +286,10 @@ export default function GalleryClient({
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-10">
           <div className="flex flex-col md:flex-row md:items-end justify-between gap-6">
             <div>
-              <h1 className="text-2xl sm:text-4xl font-bold tracking-tight text-slate-900">
+              <h1 className="text-2xl sm:text-4xl font-bold tracking-tight text-slate-950">
                 {eventTitle}
               </h1>
-              <p className="text-slate-600 mt-2 max-w-2xl text-sm sm:text-base">
+              <p className="text-slate-900 font-medium mt-2 max-w-2xl text-sm sm:text-base">
                 {eventSubtitle}
               </p>
             </div>
@@ -327,9 +327,9 @@ export default function GalleryClient({
           {events.length > 0 && (
             <div className="mt-6 pt-5 border-t border-slate-100">
               <div className="flex items-center justify-between mb-3">
-                <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+                <p className="text-xs font-bold uppercase tracking-wider text-slate-950">
                   Eventos disponíveis{" "}
-                  <span className="font-normal normal-case text-slate-400">
+                  <span className="font-medium normal-case text-slate-800">
                     (clique para filtrar ou desmarque para ver todos)
                   </span>
                 </p>
@@ -565,7 +565,7 @@ export default function GalleryClient({
       )}
 
       {/* Rodapé Institucional */}
-      <footer className="relative z-10 bg-white/90 backdrop-blur-md border-t border-slate-200/80 py-6 text-center text-xs text-slate-500">
+      <footer className="relative z-10 bg-[#006837]/30 backdrop-blur-md border-t border-[#006837]/20 py-6 text-center text-sm sm:text-base font-semibold text-slate-950">
         Igreja Presbiteriana da Madalena
       </footer>
 
