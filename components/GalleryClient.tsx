@@ -15,6 +15,10 @@ import type { DriveFolderItem, DriveMediaItem } from "@/app/api/gallery/route";
 
 type FilterType = "all" | "image" | "video";
 
+interface GalleryMediaItem extends DriveMediaItem {
+  folderName?: string;
+}
+
 interface GalleryResponse {
   folderId: string;
   total: number;
@@ -43,9 +47,9 @@ export default function GalleryClient({
     new Set()
   );
   const [allItemsByFolder, setAllItemsByFolder] = useState<
-    Record<string, DriveMediaItem[]>
+    Record<string, GalleryMediaItem[]>
   >({});
-  const [rootItems, setRootItems] = useState<DriveMediaItem[]>([]);
+  const [rootItems, setRootItems] = useState<GalleryMediaItem[]>([]);
   const [filter, setFilter] = useState<FilterType>("all");
   const [currentPage, setCurrentPage] = useState(1);
   const [loading, setLoading] = useState(false);
@@ -89,7 +93,13 @@ export default function GalleryClient({
           const results = await Promise.all(
             subFolders.map(async (f) => {
               const res = await fetchFolder(f.id);
-              return [f.id, res.items] as const;
+              const itemsWithFolder: GalleryMediaItem[] = res.items.map(
+                (item) => ({
+                  ...item,
+                  folderName: f.name,
+                })
+              );
+              return [f.id, itemsWithFolder] as const;
             })
           );
           setAllItemsByFolder(Object.fromEntries(results));
@@ -119,7 +129,7 @@ export default function GalleryClient({
 
   // Itens combinados conforme os eventos selecionados (ou todos se nenhum estiver selecionado)
   const items = useMemo(() => {
-    let combined: DriveMediaItem[] = [];
+    let combined: GalleryMediaItem[] = [];
 
     if (selectedEventIds.size === 0) {
       combined = [
@@ -482,7 +492,7 @@ export default function GalleryClient({
                   >
                     <div className="min-w-0">
                       <p className="text-slate-900 text-sm font-semibold truncate">
-                        {item.name}
+                        {item.folderName ?? item.name}
                       </p>
                       <p className="text-slate-500 text-xs mt-0.5">
                         {item.kind === "video"
@@ -625,7 +635,7 @@ export default function GalleryClient({
             <div className="mt-4 flex items-center justify-between w-full max-w-2xl px-2">
               <div className="min-w-0 pr-4">
                 <p className="text-white font-medium text-sm sm:text-base truncate">
-                  {selectedItem.name}
+                  {selectedItem.folderName ?? selectedItem.name}
                 </p>
                 <p className="text-slate-300 text-xs mt-0.5">
                   {(selectedIndex ?? 0) + 1} de {filteredItems.length} •{" "}
